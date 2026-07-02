@@ -1,0 +1,13 @@
+# python
+__pycache__/
+*.pyc
+.venv/
+
+# generated artifacts
+*.png
+*.obj
+
+# editors / OS
+.DS_Store
+.vscode/
+.idea/

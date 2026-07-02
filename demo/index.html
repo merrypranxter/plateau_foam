@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>plateau_foam — Weaire-Phelan foam demo</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #06080c; overflow: hidden;
+               font: 13px/1.5 ui-monospace, Menlo, Consolas, monospace; color: #cdd6e4; }
+  canvas { display: block; width: 100vw; height: 100vh; cursor: grab; }
+  #panel { position: fixed; top: 12px; left: 12px; padding: 14px 16px;
+           background: rgba(10, 14, 22, 0.85); border: 1px solid #2a3548;
+           border-radius: 10px; backdrop-filter: blur(6px); width: 240px; }
+  #panel h1 { font-size: 14px; margin: 0 0 10px; color: #e8eefa; }
+  #panel label { display: block; margin: 8px 0 2px; color: #8fa1bd; }
+  #panel select, #panel input[type=range] { width: 100%; accent-color: #6fa8ff; }
+  #panel .row { display: flex; gap: 8px; align-items: center; margin-top: 8px; }
+  #panel .note { margin-top: 10px; color: #5c6c86; font-size: 11px; }
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="panel">
+  <h1>plateau_foam</h1>
+  <label for="cellType">cell_type</label>
+  <select id="cellType">
+    <option value="1" selected>Weaire-Phelan (A15)</option>
+    <option value="0">Kelvin (BCC, trunc. octahedra)</option>
+    <option value="2">random foam</option>
+  </select>
+  <label for="curvature">surface_tension &rarr; film curvature</label>
+  <input id="curvature" type="range" min="0" max="0.1" step="0.001" value="0.045">
+  <label for="wetness">wet_vs_dry (dry &harr; wet)</label>
+  <input id="wetness" type="range" min="0" max="1" step="0.01" value="0.15">
+  <div class="row">
+    <input id="films" type="checkbox" checked> <span>show_films</span>
+    <input id="edges" type="checkbox" checked> <span>show_edges</span>
+  </div>
+  <div class="note">Drag to orbit. Films are curved on purpose:
+  flat films are wrong &mdash; real soap films carry a pressure difference.</div>
+</div>
+
+<script id="fs" type="x-shader/x-fragment">#version 300 es
+precision highp float;
+out vec4 O;
+uniform vec2  uRes;
+uniform float uTime, uCurvature, uWetness, uYaw, uPitch;
+uniform int   uCellType, uFilms, uEdges;
+
+// A15 sites; w = 1 marks the dodecahedral (higher-pressure) sites.
+const vec4 A15[8] = vec4[8](
+    vec4(0.00, 0.00, 0.00, 1.0), vec4(0.50, 0.50, 0.50, 1.0),
+    vec4(0.25, 0.00, 0.50, 0.0), vec4(0.75, 0.00, 0.50, 0.0),
+    vec4(0.50, 0.25, 0.00, 0.0), vec4(0.50, 0.75, 0.00, 0.0),
+    vec4(0.00, 0.50, 0.25, 0.0), vec4(0.00, 0.50, 0.75, 0.0));
+
+vec3 hash3(vec3 p) {
+    p = vec3(dot(p, vec3(127.1, 311.7,  74.7)),
+             dot(p, vec3(269.5, 183.3, 246.1)),
+             dot(p, vec3(113.5, 271.9, 124.6)));
+    return fract(sin(p) * 43758.5453);
+}
+
+// (F1, F2, F3, nearest-site type) of the weighted Voronoi field.
+vec4 foam(vec3 p) {
+    vec3 base = floor(p);
+    float f1 = 1e9, f2 = 1e9, f3 = 1e9, id = 0.0;
+    for (int x = -1; x <= 1; x++)
+    for (int y = -1; y <= 1; y++)
+    for (int z = -1; z <= 1; z++) {
+        vec3 cell = base + vec3(x, y, z);
+        if (uCellType == 2) {                       // random foam: 1 site/cell
+            vec3 h = hash3(cell);
+            float d = length(p - (cell + h)) - uCurvature * (h.x - 0.5) * 4.0;
+            if (d < f1)      { f3 = f2; f2 = f1; f1 = d; id = h.y; }
+            else if (d < f2) { f3 = f2; f2 = d; }
+            else if (d < f3) { f3 = d; }
+        } else if (uCellType == 0) {                // Kelvin: BCC
+            for (int i = 0; i < 2; i++) {
+                float d = length(p - (cell + vec3(0.5) * float(i)));
+                if (d < f1)      { f3 = f2; f2 = f1; f1 = d; id = 0.5; }
+                else if (d < f2) { f3 = f2; f2 = d; }
+                else if (d < f3) { f3 = d; }
+            }
+        } else {                                    // Weaire-Phelan: A15
+            for (int i = 0; i < 8; i++) {
+                float d = length(p - (cell + A15[i].xyz)) - A15[i].w * uCurvature;
+                if (d < f1)      { f3 = f2; f2 = f1; f1 = d; id = A15[i].w; }
+                else if (d < f2) { f3 = f2; f2 = d; }
+                else if (d < f3) { f3 = d; }
+            }
+        }
+    }
+    return vec4(f1, f2, f3, id);
+}
+
+float filmThickness() { return mix(0.008, 0.09, uWetness); }
+
+float map(vec3 p) {
+    vec4 f = foam(p);
+    // clip to a ball so the space-filling foam reads as a sliced specimen
+    float clip = length(p - vec3(0.5)) - 1.15;
+    float d = uFilms == 0
+        ? (f.z - f.x) * 0.5 - filmThickness() * 2.0   // edges only: borders
+        : (f.y - f.x) * 0.5 - filmThickness();
+    return max(d, clip);
+}
+
+vec3 normalAt(vec3 p) {
+    const vec2 e = vec2(0.003, 0.0);
+    return normalize(vec3(map(p + e.xyy) - map(p - e.xyy),
+                          map(p + e.yxy) - map(p - e.yxy),
+                          map(p + e.yyx) - map(p - e.yyx)));
+}
+
+void main() {
+    vec2 uv = (2.0 * gl_FragCoord.xy - uRes) / uRes.y;
+
+    vec3 ro = 3.2 * vec3(cos(uPitch) * cos(uYaw), sin(uPitch), cos(uPitch) * sin(uYaw));
+    vec3 ww = normalize(-ro);
+    vec3 uu = normalize(cross(ww, vec3(0, 1, 0)));
+    vec3 vv = cross(uu, ww);
+    vec3 rd = normalize(uv.x * uu + uv.y * vv + 1.7 * ww);
+    ro += 0.5;
+
+    float t = 0.0; bool hit = false;
+    for (int i = 0; i < 110; i++) {
+        float d = map(ro + t * rd);
+        if (d < 0.0012) { hit = true; break; }
+        t += d * 0.8;
+        if (t > 11.0) break;
+    }
+
+    vec3 col = mix(vec3(0.02, 0.03, 0.06), vec3(0.08, 0.10, 0.16), uv.y * 0.5 + 0.5);
+    if (hit) {
+        vec3 p = ro + t * rd;
+        vec4 f = foam(p);
+        vec3 n = normalAt(p);
+        float dif = max(dot(n, normalize(vec3(0.6, 0.9, 0.3))), 0.0);
+        float fre = pow(1.0 - max(dot(n, -rd), 0.0), 3.0);
+
+        vec3 cellCol = uCellType == 0 ? vec3(0.55, 0.60, 0.45)
+                     : uCellType == 2 ? 0.55 + 0.30 * cos(6.2831 * f.w + vec3(0, 1.4, 2.8))
+                     : mix(vec3(0.35, 0.55, 0.75), vec3(0.85, 0.55, 0.30), f.w);
+
+        col = cellCol * (0.15 + 0.85 * dif) + 0.6 * fre * vec3(0.9, 0.95, 1.0);
+        col += 0.13 * cos(vec3(0.0, 2.1, 4.2) + 14.0 * fre);   // iridescence
+
+        if (uEdges == 1) {
+            float border = 1.0 - smoothstep(0.0, 0.06, f.z - f.x);
+            col = mix(col, vec3(1.0, 0.95, 0.8), 0.7 * border);
+        }
+        col *= exp(-0.13 * t);
+    }
+    O = vec4(pow(col, vec3(0.4545)), 1.0);
+}
+</script>
+
+<script>
+const canvas = document.getElementById('gl');
+const gl = canvas.getContext('webgl2');
+if (!gl) {
+  document.body.textContent = 'WebGL2 required.';
+  throw new Error('WebGL2 required');
+}
+
+const vsSrc = `#version 300 es
+void main() {
+  vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);
+  gl_Position = vec4(p * 2.0 - 1.0, 0.0, 1.0);
+}`;
+
+function compile(type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS))
+    throw new Error(gl.getShaderInfoLog(s));
+  return s;
+}
+const prog = gl.createProgram();
+gl.attachShader(prog, compile(gl.VERTEX_SHADER, vsSrc));
+gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, document.getElementById('fs').textContent));
+gl.linkProgram(prog);
+if (!gl.getProgramParameter(prog, gl.LINK_STATUS))
+  throw new Error(gl.getProgramInfoLog(prog));
+gl.useProgram(prog);
+// uniform locations cached once — querying in the render loop stalls the pipe
+const uniformCache = {};
+const U = n => {
+  if (!(n in uniformCache)) uniformCache[n] = gl.getUniformLocation(prog, n);
+  return uniformCache[n];
+};
+
+const state = { yaw: 0.9, pitch: 0.35, dragging: false, lastX: 0, lastY: 0 };
+canvas.addEventListener('pointerdown', e => {
+  state.dragging = true; state.lastX = e.clientX; state.lastY = e.clientY;
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointermove', e => {
+  if (!state.dragging) return;
+  state.yaw   += (e.clientX - state.lastX) * 0.006;
+  state.pitch  = Math.max(-1.4, Math.min(1.4, state.pitch + (e.clientY - state.lastY) * 0.006));
+  state.lastX = e.clientX; state.lastY = e.clientY;
+});
+canvas.addEventListener('pointerup', () => state.dragging = false);
+canvas.addEventListener('pointercancel', () => state.dragging = false);
+
+function resize() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+  canvas.width = innerWidth * dpr; canvas.height = innerHeight * dpr;
+  gl.viewport(0, 0, canvas.width, canvas.height);
+}
+addEventListener('resize', resize); resize();
+
+const ctl = id => document.getElementById(id);
+function frame(ms) {
+  gl.uniform2f(U('uRes'), canvas.width, canvas.height);
+  gl.uniform1f(U('uTime'), ms * 0.001);
+  gl.uniform1f(U('uCurvature'), parseFloat(ctl('curvature').value));
+  gl.uniform1f(U('uWetness'), parseFloat(ctl('wetness').value));
+  gl.uniform1f(U('uYaw'), state.yaw + (state.dragging ? 0 : ms * 0.00005));
+  gl.uniform1f(U('uPitch'), state.pitch);
+  gl.uniform1i(U('uCellType'), parseInt(ctl('cellType').value));
+  gl.uniform1i(U('uFilms'), ctl('films').checked ? 1 : 0);
+  gl.uniform1i(U('uEdges'), ctl('edges').checked ? 1 : 0);
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>

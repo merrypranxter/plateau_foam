@@ -1,0 +1,66 @@
+// bubble.fe — Surface Evolver starter: a cube relaxing into a soap bubble.
+//
+// This is the "hello, world" of Ken Brakke's Surface Evolver
+// (http://facstaff.susqu.edu/brakke/evolver/), the exact tool Weaire &
+// Phelan used in 1993 to relax the flat A15 Voronoi partition (see
+// python/weaire_phelan_lattice.py) into the curved, equal-volume foam
+// that beat Kelvin by ~0.3% surface area.
+//
+// The physics on display:
+//   * surface tension minimises area,
+//   * the volume constraint is the trapped gas,
+//   * the equilibrium is a constant-mean-curvature surface — for a single
+//     bubble, a sphere. Verify: area -> (36*pi)^(1/3) ~ 4.83598 for V = 1.
+//
+// Run:
+//   evolver bubble.fe
+//   Enter command: gogo
+//
+// then compare `area` in the output against the sphere value. Every foam
+// film in this repo is this same relaxation, just with many bodies and
+// shared films (Plateau's laws emerge on their own: films meet in threes
+// at 120 degrees, borders meet four at a time at ~109.47 degrees).
+
+vertices
+1  0.0 0.0 0.0
+2  1.0 0.0 0.0
+3  1.0 1.0 0.0
+4  0.0 1.0 0.0
+5  0.0 0.0 1.0
+6  1.0 0.0 1.0
+7  1.0 1.0 1.0
+8  0.0 1.0 1.0
+
+edges  // oriented tail -> head
+1   1 2
+2   2 3
+3   3 4
+4   4 1
+5   5 6
+6   6 7
+7   7 8
+8   8 5
+9   1 5
+10  2 6
+11  3 7
+12  4 8
+
+faces  // counterclockwise from outside; minus sign reverses an edge
+1  1 10 -5  -9
+2  2 11 -6 -10
+3  3 12 -7 -11
+4  4  9 -8 -12
+5  5  6  7   8
+6 -4 -3 -2  -1
+
+bodies  // one body, all six faces, gas volume fixed at 1
+1  1 2 3 4 5 6  volume 1
+
+read
+
+// gogo: refine + gradient descent, then polish with the Hessian.
+// 'g N' = N gradient steps, 'r' = refine triangulation, 'hessian' = jump
+// straight to the quadratic minimum once the mesh is close.
+gogo := { g 5; r; g 5; r; g 10; r; g 10; hessian; hessian;
+          printf "final area: %g (sphere: %g)\n", total_area, (36*pi)^(1/3);
+        }
