@@ -4,7 +4,7 @@
 
 ## What This Is
 
-Lord Kelvin (1887) asked: what shape partitions space into equal-volume cells with minimal surface area? He proposed the **truncated octahedron** (14 faces). For 100 years, this was believed optimal.
+Lord Kelvin (1887) asked: what shape partitions space into equal-volume cells with minimal surface area? He proposed the **truncated octahedron** (14 faces). For 106 years, this was believed optimal.
 
 In 1993, Weaire & Phelan found a better structure using two different cell shapes:
 - **12-sided dodecahedra** (irregular pentagonal faces)

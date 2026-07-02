@@ -158,7 +158,10 @@ void main() {
 <script>
 const canvas = document.getElementById('gl');
 const gl = canvas.getContext('webgl2');
-if (!gl) document.body.textContent = 'WebGL2 required.';
+if (!gl) {
+  document.body.textContent = 'WebGL2 required.';
+  throw new Error('WebGL2 required');
+}
 
 const vsSrc = `#version 300 es
 void main() {
@@ -181,7 +184,12 @@ gl.linkProgram(prog);
 if (!gl.getProgramParameter(prog, gl.LINK_STATUS))
   throw new Error(gl.getProgramInfoLog(prog));
 gl.useProgram(prog);
-const U = n => gl.getUniformLocation(prog, n);
+// uniform locations cached once — querying in the render loop stalls the pipe
+const uniformCache = {};
+const U = n => {
+  if (!(n in uniformCache)) uniformCache[n] = gl.getUniformLocation(prog, n);
+  return uniformCache[n];
+};
 
 const state = { yaw: 0.9, pitch: 0.35, dragging: false, lastX: 0, lastY: 0 };
 canvas.addEventListener('pointerdown', e => {
@@ -195,6 +203,7 @@ canvas.addEventListener('pointermove', e => {
   state.lastX = e.clientX; state.lastY = e.clientY;
 });
 canvas.addEventListener('pointerup', () => state.dragging = false);
+canvas.addEventListener('pointercancel', () => state.dragging = false);
 
 function resize() {
   const dpr = Math.min(window.devicePixelRatio || 1, 1.5);

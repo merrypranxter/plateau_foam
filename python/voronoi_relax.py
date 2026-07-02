@@ -44,13 +44,21 @@ def mirror(points):
     ])
 
 
+def order_convex(v):
+    """Sort polygon vertices counterclockwise around their mean. scipy does
+    not guarantee region vertex ordering; Voronoi cells are convex, so an
+    angular sort always recovers the correct winding."""
+    c = v.mean(axis=0)
+    return v[np.argsort(np.arctan2(v[:, 1] - c[1], v[:, 0] - c[0]))]
+
+
 def cell_polygons(points):
     """Bounded Voronoi polygon (as vertex array) for each original site."""
     vor = Voronoi(mirror(points))
     polys = []
     for i in range(len(points)):
         region = vor.regions[vor.point_region[i]]
-        polys.append(vor.vertices[region])
+        polys.append(order_convex(vor.vertices[region]))
     return polys
 
 

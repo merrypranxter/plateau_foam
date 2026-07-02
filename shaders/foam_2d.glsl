@@ -67,7 +67,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
 
     // Liquid phase (films + Plateau borders)
     vec3 liquid = vec3(0.06, 0.10, 0.16);
-    liquid += 0.25 * vec3(0.4, 0.7, 1.0) * smoothstep(0.03, 0.0, film); // film glint
+    liquid += 0.25 * vec3(0.4, 0.7, 1.0) * (1.0 - smoothstep(0.0, 0.03, film)); // film glint
 
     vec3 col = gas;
     col = mix(col, liquid, max(inFilm, inBorder));

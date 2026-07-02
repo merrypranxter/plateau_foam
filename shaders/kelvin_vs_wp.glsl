@@ -102,7 +102,7 @@ void mainImage(out vec4 fragColor, in vec2 fragCoord) {
     }
 
     // dividing line
-    col = mix(col, vec3(1.0), smoothstep(0.003, 0.0, abs(fragCoord.x / iResolution.x - split)));
+    col = mix(col, vec3(1.0), 1.0 - smoothstep(0.0, 0.003, abs(fragCoord.x / iResolution.x - split)));
 
     fragColor = vec4(pow(col, vec3(0.4545)), 1.0);
 }

@@ -83,6 +83,7 @@ def export_obj(vor: Voronoi, indices, types, path: str):
         vbase = 1
         for i in indices:
             region = vor.regions[vor.point_region[i]]
+            assert -1 not in region, "unbounded cell — increase padding"
             verts = vor.vertices[region]
             hull = ConvexHull(verts)
             kind = "dodeca" if types[i] == 0 else "tetrakaideca"
