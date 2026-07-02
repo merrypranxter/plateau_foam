@@ -1,0 +1,84 @@
+// double_bubble.fe — two unequal bubbles sharing one film (Surface Evolver).
+//
+// The smallest possible foam: two bodies, one internal film. With UNEQUAL
+// volumes the film cannot stay flat — Young-Laplace forces it to curve:
+//
+//     dp = p_small - p_big = 4 * gamma * H  >  0
+//
+// so the smaller, higher-pressure bubble bulges into the larger one. The
+// three films along the rim meet at exactly 120 degrees (Plateau's first
+// law). This is the repo's thesis in miniature: flat films are wrong.
+//
+// Initial shape: two unit cubes glued on the x=1 face. Body 1 keeps
+// volume 1, body 2 is inflated to volume 2 during relaxation.
+//
+// Run:
+//   evolver double_bubble.fe
+//   Enter command: gogo
+//
+// Then inspect: the shared film (face 2) is a spherical cap curved toward
+// body 2, and the printed pressure difference is positive.
+
+vertices
+1   0.0 0.0 0.0
+2   1.0 0.0 0.0
+3   1.0 1.0 0.0
+4   0.0 1.0 0.0
+5   0.0 0.0 1.0
+6   1.0 0.0 1.0
+7   1.0 1.0 1.0
+8   0.0 1.0 1.0
+9   2.0 0.0 0.0
+10  2.0 1.0 0.0
+11  2.0 0.0 1.0
+12  2.0 1.0 1.0
+
+edges
+1   1 2
+2   2 3
+3   3 4
+4   4 1
+5   5 6
+6   6 7
+7   7 8
+8   8 5
+9   1 5
+10  2 6
+11  3 7
+12  4 8
+13  2 9
+14  9 10
+15  10 3
+16  6 11
+17  11 12
+18  12 7
+19  9 11
+20  10 12
+
+faces
+// bubble 1 (left cube); face 2 is the shared internal film, normal +x
+1   1 10 -5  -9
+2   2 11 -6 -10
+3   3 12 -7 -11
+4   4  9 -8 -12
+5   5  6  7   8
+6  -4 -3 -2  -1
+// bubble 2 (right cube), outer faces only
+7  13  19 -16 -10
+8  14  20 -17 -19
+9  11 -18 -20  15
+10 16  17  18  -6
+11  2 -15 -14 -13
+
+bodies
+1  1  2 3 4  5  6   volume 1
+2  -2 7 8 9 10 11   volume 2
+
+read
+
+gogo := { g 5; r; g 10; r; g 20; r; g 20; hessian; hessian;
+          printf "pressure small bubble: %g\n", body[1].pressure;
+          printf "pressure large bubble: %g\n", body[2].pressure;
+          printf "dp = %g  (> 0: small bubble bulges into large)\n",
+                 body[1].pressure - body[2].pressure;
+        }
